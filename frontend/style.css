@@ -84,3 +84,12 @@ body { --paper:oklch(91% .017 54); --sheet:oklch(96% .015 69); --tint:oklch(85% 
 .occupied i { background:var(--accent);width:min(.62rem,4vw); }
 .range-track { display:flex;gap:.55rem;align-items:center;color:var(--accent);max-width:32rem;font-weight:700; }
 .range-track i { background:var(--accent);height:4px;flex:1; }
+.tag { display:inline-block;padding:.12rem .6rem;border-radius:999px;border:1px solid currentColor;font-size:.85em;white-space:nowrap; }
+.tag[data-state="待算"] { color:oklch(48% .12 80); }
+.tag[data-state="可归档"] { color:oklch(42% .11 150); }
+.tag[data-state="已撤回"] { color:oklch(45% .17 28); }
+.tag[data-state="已归档"] { color:var(--soft); }
+.row-ops { white-space:nowrap; }
+.row-ops button { padding:.24rem .7rem;margin-right:.35rem; }
+.archive-box { display:inline-flex;gap:.3rem;align-items:center; }
+.archive-box input { width:7.5rem;padding:.24rem .45rem; }

@@ -1,14 +1,14 @@
 from contextlib import asynccontextmanager
 import logging
 
-from fastapi import Depends, FastAPI
+from fastapi import FastAPI
 from sqlalchemy import text
 
 from core import auth
 from core.db import metadata, transaction
 from core.config import SEED_DEMO
 from core.middleware import install
-from core.queueing import broker, view
+from core.queueing import broker
 from domain.routes import routers
 from scripts.seed_demo import seed
 
@@ -34,7 +34,3 @@ def health():
     with transaction() as conn:
         conn.execute(text('SELECT 1'))
     return {'ok': bool(broker.ping())}
-
-@app.get('/compute/{token}')
-def compute(token: str, user=Depends(auth.actor)):
-    return view(user, token)

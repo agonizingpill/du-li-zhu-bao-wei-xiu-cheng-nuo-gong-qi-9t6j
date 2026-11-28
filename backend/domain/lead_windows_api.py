@@ -3,10 +3,11 @@ from fastapi import APIRouter, Depends
 from core.auth import actor, allow
 from core.audit import record
 from core.db import transaction
+from core.queueing import enqueue_group
 from core.records import scan
 from domain import lead_windows_service as service
 from domain.lead_windows_model import lead_windows
-from domain.lead_windows_schemas import FitWindow, SaveWindow
+from domain.lead_windows_schemas import ArchiveOrder, SubmitOrder, WithdrawOrder
 
 router = APIRouter()
 
@@ -16,19 +17,35 @@ def list_lead_windows(user=Depends(actor)):
         return scan(conn, lead_windows)
 
 
-@router.post('/lead_windows/fit-window')
-def fit_window(data: FitWindow, user=Depends(actor)):
+@router.get('/lead_windows/orders')
+def list_orders(user=Depends(actor)):
+    with transaction() as conn:
+        return service.list_orders(conn, user)
+
+
+@router.post('/lead_windows/submit-order')
+def submit_order(data: SubmitOrder, user=Depends(actor)):
     allow(user, ('operator', 'reviewer'))
     with transaction() as conn:
-        output = service.fit_window(conn, user, data)
-        record(conn, user, 'lead_windows.fit_window')
+        output = service.submit_order(conn, user, data)
+        record(conn, user, 'lead_windows.submit_order')
+    enqueue_group(output['group'])
+    return output
+
+
+@router.post('/lead_windows/withdraw-order')
+def withdraw_order(data: WithdrawOrder, user=Depends(actor)):
+    allow(user, ('operator', 'reviewer'))
+    with transaction() as conn:
+        output = service.withdraw_order(conn, user, data)
+        record(conn, user, 'lead_windows.withdraw_order')
         return output
 
 
-@router.post('/lead_windows/save-window')
-def save_window(data: SaveWindow, user=Depends(actor)):
+@router.post('/lead_windows/archive-order')
+def archive_order(data: ArchiveOrder, user=Depends(actor)):
     allow(user, ('operator', 'reviewer'))
     with transaction() as conn:
-        output = service.save_window(conn, user, data)
-        record(conn, user, 'lead_windows.save_window')
+        output = service.archive_order(conn, user, data)
+        record(conn, user, 'lead_windows.archive_order')
         return output

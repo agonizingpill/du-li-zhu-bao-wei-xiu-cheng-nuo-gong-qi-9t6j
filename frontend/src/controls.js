@@ -1,9 +1,8 @@
-import {awaitCompute, request} from './api.js';
+import {request} from './api.js';
 import {el, display} from './dom.js';
-import {COMPUTE_STATES, evidence} from './store.js';
 import {status} from './widgets.js';
 
-const fallback = field => field.kind === 'token' ? evidence.get() : field.initial;
+const fallback = field => field.initial;
 function input(field) {
   if (field.kind === 'bool') return el('select', {name:field.name},
     el('option',{value:'true', selected:fallback(field) === true ? '' : undefined},'是'),
@@ -36,16 +35,7 @@ export function actionForm(action, refresh) {
     notice.className = 'status';
     try {
       const data = await request(action.path, parse(form, action.fields));
-      if (data.token && data.status === 'queued') {
-        evidence.save(data.token);
-        const result = await awaitCompute(data.token, current => {
-          notice.textContent = COMPUTE_STATES[current.status] || current.status;
-        });
-        if (result.status === 'rejected') throw new Error(result.detail);
-        notice.textContent = '任务 ' + data.token + ' · ' + display(result.result);
-      } else {
-        notice.textContent = action.success + ' · ' + display(data.code ?? data.status);
-      }
+      notice.textContent = action.success + ' · ' + display(data.code ?? data.status);
       notice.classList.add('ok');
       await refresh();
     } catch (error) {

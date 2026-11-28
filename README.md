@@ -8,7 +8,7 @@
 
 - 饰件签收 `pieces`，字段为 `description`（封袋明细）、`mass_g`（总重（g））、`stone_count`（贵重石数）、`seal`（收件封签）、`arrived`（签收日）。模型约束位于 `backend/domain/pieces_model.py`，规则位于 `pieces_service.py`。
 - 工序与双见证 `bench_steps`，字段为 `piece`（饰件编号）、`operation`（工序）、`minutes`（工台分钟）、`first_witness`（第一见证）、`second_witness`（第二见证）。模型约束位于 `backend/domain/bench_steps_model.py`，规则位于 `bench_steps_service.py`。
-- 工期区间 `lead_windows`，字段为 `piece`（饰件编号）、`backlog`（当前排队单数）、`signature`（工序快照）、`lower_days`（P20 日数）、`upper_days`（P80 日数）、`coverage`（留出覆盖）、`evidence`（模型计算）。模型约束位于 `backend/domain/lead_windows_model.py`，规则位于 `lead_windows_service.py`。
+- 工期区间 `lead_windows`，字段为 `piece`（饰件编号）、`backlog`（当前排队单数）、`signature`（工序快照）、`lower_days`（P20 日数）、`upper_days`（P80 日数）、`coverage`（留出覆盖）、`evidence`（模型计算）。待算单 `lead_orders`，字段为 `code`（单号）、`owner`（提交人）、`state`（待算/可归档/已撤回/已归档）、`group_key`（共用分组）、`result`（交付的区间）、`estimate`（归档区间）。模型约束位于 `backend/domain/lead_windows_model.py`，规则位于 `lead_windows_service.py`。
 - 客户承诺票 `promise_tickets`，字段为 `piece`（饰件编号）、`estimate`（换算凭证）、`bench`（工台）、`start_day`（开工日）、`end_day`（承诺最晚日）、`state`（状态）、`previous`（上一张票）、`reason`（修订原因）。模型约束位于 `backend/domain/promise_tickets_model.py`，规则位于 `promise_tickets_service.py`。
 
 团队为模拟的7 人维修部，为门店收进的戒托等饰件安排工作台。
@@ -21,7 +21,7 @@
 
 1. 08:45 以 BAG-892A 签收入库 5.6 克、1 颗贵重石的 JW-001。
 2. 09:00 登记 85 分钟镶石拆装和 30 分钟抛光。
-3. 09:30 按排队 6 单计算 P20/P80 并归档 EST-001。
+3. 09:30 提交 REQ-001 待算单（排队 6 单），参数相同的 REQ-002 共用同一次计算，区间算好后归档为 EST-001。
 4. 10:15 封签见证尚不齐备，班长无法签发第一张票。
 5. 10:45 两名不同员工使用同一封签签字，班长签出 BENCH-A 的 CARD-001。
 6. 11:10 尝试把素银细镯排在同工台同日期，被拒后转 BENCH-B。
@@ -45,7 +45,7 @@ Compose 运行 Nginx、Python FastAPI、独立 Redis 消费进程、SQL 数据�
 | reviewer@demo.test | 提交记录并执行有业务约束的复核操作 |
 | viewer@demo.test | 浏览业务台账 |
 
-三个本地演示账号均使用 `DemoC0de!2026`。角色在 `backend/core/roles.py` 和 `frontend/src/store.js` 中声明。计算状态在 worker、queueing、API 和同一前端 store 中使用。
+三个本地演示账号均使用 `DemoC0de!2026`。角色在 `backend/core/roles.py` 和 `frontend/src/store.js` 中声明。待算单状态（待算、可归档、已撤回、已归档）持久化在 `lead_orders`，由 worker、queueing 与 API 共同维护。
 
 ## 页面与接口
 
@@ -53,7 +53,7 @@ Compose 运行 Nginx、Python FastAPI、独立 Redis 消费进程、SQL 数据�
 |---|---|---|
 | 饰件签收 | `/pieces` /pieces/receive | `frontend/src/pages/pieces.js` |
 | 工序与双见证 | `/bench_steps` /bench_steps/add-operation，/bench_steps/witness-stone | `frontend/src/pages/bench_steps.js` |
-| 工期区间 | `/lead_windows` /lead_windows/fit-window，/lead_windows/save-window | `frontend/src/pages/lead_windows.js` |
+| 工期区间 | `/lead_windows` /lead_windows/submit-order，/lead_windows/withdraw-order，/lead_windows/archive-order，/lead_windows/orders | `frontend/src/pages/lead_windows.js` |
 | 客户承诺票 | `/promise_tickets` /promise_tickets/issue-ticket，/promise_tickets/revise-ticket | `frontend/src/pages/promise_tickets.js` |
 
 SQL 实体与约束在 `backend/domain` 下维护。前端使用原生 ES modules。核心算子为 QuantileRegressor。两个线性 QuantileRegressor 分别拟合 0.2 和 0.8。110 条训练、末 30 条留出；分别报告损失和区间覆盖，另记预测顺序交叉次数。
@@ -61,6 +61,10 @@ SQL 实体与约束在 `backend/domain` 下维护。前端使用原生 ES module
 工期计算使用可复现的模拟完工单。日数按日历日，工台日为独占，当前不连接支付、客户通知或贵重物运输。
 
 [MIT](LICENSE)
+
+### 待算单：共用计算、撤回与归档
+
+柜台提交的每张待算单按工时、重量、石数和排队量归入同一 `group_key`，同组只入队一次、只算一次模型，算出的区间交付给组内仍在等待的每一单。每单的提交人或班长可撤回（待算、可归档时），也可把可归档的区间归档到原饰件；撤回一单不影响同组其他单取数。撤回与归档都带状态守卫原子落库，并发时先办成的算数，后到者收到明确冲突。worker 中断恢复后只处理仍有单在等的组，交付只落在待算单上，重试不会重复交出区间。工期区间页面中提交人查自己的单，班长查全部，并按待算、可归档、已撤回、已归档标明。
 
 ### 工台占用规则
 

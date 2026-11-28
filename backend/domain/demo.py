@@ -1,6 +1,6 @@
 from domain.pieces_model import pieces
 from domain.bench_steps_model import bench_steps
-from domain.lead_windows_model import lead_windows
+from domain.lead_windows_model import lead_orders, lead_windows
 from domain.promise_tickets_model import promise_tickets
 
 FIXTURES = [
@@ -35,5 +35,6 @@ FIXTURES = [
   'first_witness': None,
   'second_witness': None}]),
     (lead_windows, []),
+    (lead_orders, []),
     (promise_tickets, []),
 ]
